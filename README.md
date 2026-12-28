@@ -27,11 +27,23 @@
 
 ---
 
-## 二、專案架構
+## 二、系統資料流與專案架構
+
+```mermaid
+flowchart LR
+    A["原始行情 / 多資產 CSV"] --> B["cleaning.py: 重複汙染偵測 & 嚴格日期對齊"]
+    B --> C["features.py: 嚴格因果平穩特徵 & 多步對數報酬率"]
+    C --> D["splits.py: Purged Walk-Forward CV & CausalStandardScaler"]
+    D --> E["RevIN 正規化 + 15 組 1997-2026 模型庫"]
+    E --> F["MonotonicQuantileHead + RevIN.denorm_volatility"]
+    F --> G["metrics.py: Pinball / Skill / PICP / IC / 含成本 Sharpe"]
+    F --> H["下游應用: samyeh0527/deep-learning"]
+```
 
 ```text
 CNN_BiLSTM_withAttention/
 ├── pyproject.toml                   # 可直接 pip install -e .（選配 [tsfm] 啟用 Chronos）
+├── docs/benchmark_comparison.png    # 15 模型 Purged Walk-Forward 基準視覺圖表
 ├── src/fints/
 │   ├── config.py                    # DataConfig / ModelConfig / TrainConfig / BenchmarkConfig
 │   ├── data/
@@ -65,6 +77,8 @@ CNN_BiLSTM_withAttention/
 ## 三、最新 15 模型 3-Fold Purged Walk-Forward 基準測試結果（清洗後 Oil+Gold）
 
 環境：`PyTorch 2.14.1 + CUDA 12.6`、`GTX 1660 SUPER`、`lookback=32`、`horizons=(1, 5)`、`quantiles=(0.1, 0.5, 0.9)`、`purge_gap=5`
+
+![15-Model Financial TS Benchmark](docs/benchmark_comparison.png)
 
 ### H=1（隔日報酬率與 80% 風險區間）
 
