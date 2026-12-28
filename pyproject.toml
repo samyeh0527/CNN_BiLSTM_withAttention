@@ -20,6 +20,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+tsfm = ["chronos-forecasting>=1.4"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -12,6 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import torch  # noqa: F401  # Import torch first on Windows CUDA 12.6+
 import numpy as np
 import pandas as pd
 

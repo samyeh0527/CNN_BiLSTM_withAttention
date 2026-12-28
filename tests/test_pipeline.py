@@ -111,7 +111,10 @@ def test_causal_conv1d_no_future_leakage() -> None:
     torch.testing.assert_close(y1[:, :, :12], y2[:, :, :12], rtol=0, atol=1e-6)
 
 
-@pytest.mark.parametrize("model_name", AVAILABLE_MODELS)
+@pytest.mark.parametrize(
+    "model_name",
+    [m for m in AVAILABLE_MODELS if m != "chronos_bolt"],
+)
 def test_all_models_shapes_monotonic_quantiles_and_loss(model_name: str) -> None:
     torch.manual_seed(0)
     spec = ModelSpec(
@@ -223,3 +226,36 @@ def test_slstm_exponential_gating_stable_under_large_shocks() -> None:
     assert torch.isfinite(y).all()
     y.sum().backward()
     assert x.grad is not None and torch.isfinite(x.grad).all()
+
+
+def test_gated_deltanet_and_titans_stable_under_shocks_and_no_grad() -> None:
+    from fints.models.frontier_2025_2026 import GatedDeltaNetBlock, TitansMAGBlock
+
+    torch.manual_seed(17)
+    x = (torch.randn(2, 24, 16) * 15.0).requires_grad_(True)
+    dn = GatedDeltaNetBlock(d_model=16, n_heads=4, d_ff=32, dropout=0.0)
+    y_dn = dn(x)
+    assert torch.isfinite(y_dn).all()
+    y_dn.sum().backward()
+    assert x.grad is not None and torch.isfinite(x.grad).all()
+
+    # Titans MAG must adapt memory cleanly even under torch.no_grad() (test-time memorization)
+    tm = TitansMAGBlock(d_model=16, n_heads=4, d_ff=32, dropout=0.0).eval()
+    with torch.no_grad():
+        y1 = tm(torch.randn(2, 24, 16))
+        assert y1.shape == (2, 24, 16) and torch.isfinite(y1).all()
+
+
+def test_xlinear_supports_univariate_without_exogenous() -> None:
+    spec = ModelSpec(
+        lookback=16,
+        num_features=8,
+        endog_indices=tuple(range(8)),
+        exog_indices=(),
+        horizons=(1, 5),
+        quantiles=(0.1, 0.5, 0.9),
+    )
+    cfg = ModelConfig(d_model=32, n_heads=4, n_layers=2, d_ff=64)
+    model = create_model("xlinear", spec, cfg=cfg)
+    out = model(torch.randn(4, 16, 8))
+    assert out.shape == (4, 2, 3) and torch.isfinite(out).all()

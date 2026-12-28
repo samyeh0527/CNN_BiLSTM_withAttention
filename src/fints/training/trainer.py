@@ -178,6 +178,22 @@ def fit_and_predict(
         test_preds = predict_pytorch_model(trained, fold_data.test_ds, device=device)
         return val_preds, test_preds, history
 
+    # Zero-Shot Foundation Models operating directly on raw causal price windows
+    if hasattr(model, "predict_from_prices"):
+        t0 = time.perf_counter()
+        val_preds = model.predict_from_prices(
+            prices=fold_data.val_ds.prices,
+            decision_indices=fold_data.val_ds.decision_indices,
+            lookback=fold_data.val_ds.lookback,
+        )
+        test_preds = model.predict_from_prices(
+            prices=fold_data.test_ds.prices,
+            decision_indices=fold_data.test_ds.decision_indices,
+            lookback=fold_data.test_ds.lookback,
+        )
+        history = TrainHistory(elapsed_sec=time.perf_counter() - t0, n_params=0)
+        return val_preds, test_preds, history
+
     # Tabular / Naive forecasters
     t0 = time.perf_counter()
     x_tr, y_tr = fold_data.train_ds.to_numpy()

@@ -77,14 +77,19 @@ class BenchmarkConfig:
     models: tuple[str, ...] = (
         "naive",
         "dlinear",
+        "xlinear",
         "lightgbm",
         "classic_bilstm",
         "minlstm",
         "xlstm",
+        "gated_deltanet",
+        "titans_mag",
         "modern_cnn_bigru_attn",
         "patchtst",
         "itransformer",
         "timexer",
+        "timemixer_pp",
+        "chronos_bolt",
     )
     output_dir: str = "outputs/benchmark"
     transaction_cost_bps: float = 5.0

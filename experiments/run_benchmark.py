@@ -12,6 +12,8 @@ import json
 import sys
 from pathlib import Path
 
+# Import torch before matplotlib/numpy on Windows to prevent CUDA c10.dll init conflicts
+import torch  # noqa: F401
 import matplotlib
 
 matplotlib.use("Agg")
@@ -34,7 +36,7 @@ from fints.data import (
     prepare_fold_data,
 )
 from fints.evaluation import evaluate_multistep_predictions
-from fints.models import AVAILABLE_MODELS, ModelSpec, create_model
+from fints.models import AVAILABLE_MODELS, ModelSpec, create_model, is_chronos_available
 from fints.training import fit_and_predict, resolve_device
 
 
@@ -172,6 +174,8 @@ def run_benchmark(cfg: BenchmarkConfig) -> tuple[pd.DataFrame, pd.DataFrame]:
     last_fold_base_prices = None
     last_fold_true_prices_h1 = None
 
+    cached_zero_shot: dict[str, object] = {}
+
     for split in splits:
         fold_data = prepare_fold_data(
             bundle=bundle,
@@ -186,11 +190,26 @@ def run_benchmark(cfg: BenchmarkConfig) -> tuple[pd.DataFrame, pd.DataFrame]:
             f"\n--- Fold {split.fold_id} ---\n"
             f"  Train: {len(tr_dates)} ({tr_dates[0].date()} .. {tr_dates[-1].date()})\n"
             f"  Val:   {len(va_dates)} ({va_dates[0].date()} .. {va_dates[-1].date()})\n"
-            f"  Test:  {len(te_dates)} ({te_dates[0].date()} .. {te_dates[-1].date()})"
+            f"  Test:  {len(te_dates)} ({te_dates[0].date()} .. {te_dates[-1].date()})",
+            flush=True,
         )
 
         for model_name in cfg.models:
-            model = create_model(model_name, model_spec, cfg=cfg.model, seed=cfg.train.seed)
+            if model_name == "chronos_bolt":
+                if not is_chronos_available():
+                    if split.fold_id == 0:
+                        print(
+                            "  [chronos_bolt          ] SKIPPED (install `pip install chronos-forecasting` to enable)",
+                            flush=True,
+                        )
+                    continue
+                if model_name not in cached_zero_shot:
+                    cached_zero_shot[model_name] = create_model(
+                        model_name, model_spec, cfg=cfg.model, seed=cfg.train.seed
+                    )
+                model = cached_zero_shot[model_name]
+            else:
+                model = create_model(model_name, model_spec, cfg=cfg.model, seed=cfg.train.seed)
             _, test_preds, hist = fit_and_predict(
                 model=model,
                 fold_data=fold_data,
@@ -231,7 +250,8 @@ def run_benchmark(cfg: BenchmarkConfig) -> tuple[pd.DataFrame, pd.DataFrame]:
                 f"Skill={m1.skill_score_mse:+.4f} | DA={m1.directional_acc:.3f} | "
                 f"IC={m1.pearson_ic:+.4f} | PICP={m1.picp_coverage:.3f} | "
                 f"PriceRMSE={m1.price_rmse:.2f} (Naive={m1.naive_price_rmse:.2f}) | "
-                f"Time={hist.elapsed_sec:.1f}s"
+                f"Time={hist.elapsed_sec:.1f}s",
+                flush=True,
             )
 
     per_fold_df = pd.DataFrame(rows)
